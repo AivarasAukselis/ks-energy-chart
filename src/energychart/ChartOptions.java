@@ -21,6 +21,8 @@ final class ChartOptions {
     final SellStyle sellStyle;
     final int sellColor, solarColor;
     final boolean showForecast, showActual, showExtremes, dimPast, blend;
+    /** Draw predicted prices (marked as such); off leaves only published prices. */
+    final boolean showPredicted;
     /** The price axis reaches at least this, EUR/kWh. */
     final double priceTop;
     final double[] thresholdValues;
@@ -41,6 +43,7 @@ final class ChartOptions {
         showExtremes = bool(a.get("show_extremes"), true);
         dimPast = bool(a.get("dim_past"), true);
         blend = bool(a.get("blend"), true);
+        showPredicted = bool(a.get("show_predicted"), true);
         double top = HaMessages.num(a.get("price_top"));
         priceTop = Double.isFinite(top) ? Math.max(0, top) / 100.0 : 0.4;
         dark = bool(a.get("dark"), true);

@@ -35,6 +35,7 @@ public final class EnergyChartTest {
         colors();
         labels();
         holdAverage();
+        predicted();
         hub();
         System.out.println("EnergyChartTest: " + checks + " checks passed");
     }
@@ -226,6 +227,51 @@ public final class EnergyChartTest {
         approx(0.001, HaMessages.kwFactor("W", 5), "watts");
         approx(1, HaMessages.kwFactor("kW", 5), "kilowatts");
         approx(0.001, HaMessages.kwFactor(null, 2500), "no unit, large reading");
+    }
+
+    static void predicted() {
+        // The template marks predicted slots in a fifth column; four-column rows are published.
+        check(HaMessages.TEMPLATE.contains("e['predicted']"), "template reads the predicted flag");
+        long t = at(2026, 12, 21, 0, 0) / 1000;
+        Series[] s = HaMessages.templateSeries(Arrays.asList(
+            Arrays.asList(0, t - 3600, t, 0.20, 0), Arrays.asList(0, t, t + 3600, 0.30, 1),
+            Arrays.asList(1, t, t + 3600, 0.10)));
+        check(!s[0].predicted[0] && s[0].predicted[1], "buy: published, then predicted");
+        check(!s[1].predicted[0], "a row without the column is published");
+        eq(1, s[0].withoutPredicted().size(), "without predicted keeps the published slot");
+        check(s[0].hasPredicted() && !s[1].hasPredicted(), "hasPredicted");
+
+        // 11:00 on a day whose prices are published, with tomorrow predicted.
+        long now = at(2026, 12, 20, 11, 0);
+        long tomorrow = at(2026, 12, 21, 0, 0);
+        EnergySnapshot d = quarterHours(now, 48);
+        boolean[] pb = new boolean[d.buy.size()], ps = new boolean[d.sell.size()];
+        for (int i = 0; i < pb.length; i++) pb[i] = d.buy.start[i] >= tomorrow;
+        for (int i = 0; i < ps.length; i++) ps[i] = d.sell.start[i] >= tomorrow;
+        EnergySnapshot early = new EnergySnapshot(new Series(d.buy.start, d.buy.end, d.buy.value, pb),
+            new Series(d.sell.start, d.sell.end, d.sell.value, ps), Series.EMPTY, Series.EMPTY, Double.NaN, 0, null, true);
+
+        ChartModel m = new ChartModel(early, options("hour", "auto"), now, AMS);
+        eq(48 * ChartModel.HOUR, m.to - m.from, "predicted prices show tomorrow before publication");
+        eq(tomorrow, m.predictedFrom, "predicted from midnight");
+        check(!m.buy.get(23).predicted && m.buy.get(24).predicted, "hourly bars keep the flag");
+        check(m.sell.get(24).predicted, "sell keeps the flag");
+        ChartModel quarters = new ChartModel(early, options("native", "auto"), now, AMS);
+        check(quarters.buy.get(96).predicted && !quarters.buy.get(95).predicted, "native slots keep the flag");
+
+        Map<String, Object> a = baseArgs();
+        a.put("resolution", "hour");
+        a.put("span", "auto");
+        a.put("show_predicted", false);
+        ChartModel hidden = new ChartModel(early, ChartOptions.from(a), now, AMS);
+        eq(24 * ChartModel.HOUR, hidden.to - hidden.from, "hidden predictions: today only, as before");
+        eq(Long.MAX_VALUE, hidden.predictedFrom, "nothing predicted when hidden");
+        a.put("span", "today_tomorrow");
+        ChartModel hiddenBoth = new ChartModel(early, ChartOptions.from(a), now, AMS);
+        eq(24, hiddenBoth.buy.size(), "hidden predictions leave tomorrow empty");
+
+        ChartModel published = new ChartModel(d, options("hour", "auto"), now, AMS);
+        eq(Long.MAX_VALUE, published.predictedFrom, "published prices only: no predicted stretch");
     }
 
     static void hub() throws Exception {

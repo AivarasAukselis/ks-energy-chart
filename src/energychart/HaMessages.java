@@ -26,9 +26,10 @@ final class HaMessages {
     static final int BUY = 0, SELL = 1, FORECAST = 2;
 
     /**
-     * Reduces the price and forecast lists to rows of [series, start s, end s or 0, value] inside Home Assistant, so
-     * the result stays small whatever the attributes hold. Reads Solar &amp; Battery Payback and other Predbat style
-     * lists (raw_today, raw_tomorrow), Solcast (detailedForecast) and lists named prices or forecast.
+     * Reduces the price and forecast lists to rows of [series, start s, end s or 0, value, predicted 0 or 1] inside
+     * Home Assistant, so the result stays small whatever the attributes hold. Reads Solar &amp; Battery Payback and
+     * other Predbat style lists (raw_today, raw_tomorrow), Solcast (detailedForecast) and lists named prices or
+     * forecast. A slot with {@code predicted: true} is a predicted price, not a published one.
      */
     static final String TEMPLATE = String.join("",
         "{%- set ns = namespace(rows=[]) -%}",
@@ -49,7 +50,8 @@ final class HaMessages {
         "{%- set v = (t.v | float(none)) if t.v is not none else none -%}",
         "{%- if s is not none and v is not none -%}",
         "{%- set en = as_timestamp(t.e, none) if t.e is not none else none -%}",
-        "{%- set ns.rows = ns.rows + [[g, s | int, (en | int) if en is not none else 0, v | round(5)]] -%}",
+        "{%- set p = 1 if (e['predicted'] is defined and e['predicted'] is sameas true) else 0 -%}",
+        "{%- set ns.rows = ns.rows + [[g, s | int, (en | int) if en is not none else 0, v | round(5), p]] -%}",
         "{%- endif -%}{%- endfor -%}{%- endif -%}{%- endfor -%}{%- endfor -%}{%- endfor -%}",
         "{{ ns.rows | tojson }}");
 
@@ -102,7 +104,9 @@ final class HaMessages {
                 List<?> r = (List<?>) row;
                 double g = num(r.get(0)), s = num(r.get(1)), e = num(r.get(2)), v = num(r.get(3));
                 if (!(g >= 0 && g < 3) || !Double.isFinite(s) || !Double.isFinite(v)) continue;
-                groups.get((int) g).add(new double[] {s * 1000, Double.isFinite(e) ? e * 1000 : 0, v});
+                // Results from before the predicted column have four columns: published.
+                double predicted = r.size() > 4 && num(r.get(4)) == 1 ? 1 : 0;
+                groups.get((int) g).add(new double[] {s * 1000, Double.isFinite(e) ? e * 1000 : 0, v, predicted});
             }
         } else {
             throw new IllegalArgumentException("Unexpected template result");

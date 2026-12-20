@@ -20,12 +20,19 @@ final class ChartModel {
         final double value;
         /** Where a line point sits: the middle of the part of the bucket that has data. */
         final long x;
+        /** A predicted price: the bucket holds at least one predicted slot. */
+        final boolean predicted;
 
         Slot(long start, long end, double value, long x) {
+            this(start, end, value, x, false);
+        }
+
+        Slot(long start, long end, double value, long x, boolean predicted) {
             this.start = start;
             this.end = end;
             this.value = value;
             this.x = x;
+            this.predicted = predicted;
         }
     }
 
@@ -42,16 +49,21 @@ final class ChartModel {
     /** Local midnights inside the window. */
     final List<Long> midnights = new ArrayList<>();
     final boolean hasData;
+    /** Where the predicted prices in the window start, or Long.MAX_VALUE when there are none. */
+    final long predictedFrom;
 
     ChartModel(EnergySnapshot data, ChartOptions o, long now, TimeZone zone) {
         this.now = now;
         this.zone = zone;
         EnergySnapshot d = data == null ? EnergySnapshot.EMPTY : data;
+        Series buySeries = o.showPredicted ? d.buy : d.buy.withoutPredicted();
+        Series sellSeries = o.showPredicted ? d.sell : d.sell.withoutPredicted();
         long midnight = startOfDay(now, zone);
         long tomorrow = addDays(midnight, 1, zone);
         ChartOptions.Span span = o.span;
         if (span == ChartOptions.Span.AUTO) {
-            boolean known = d.buy.size() > 0 && d.buy.lastEnd() > tomorrow + HOUR;
+            // Predicted prices count: they show tomorrow before the published prices are out.
+            boolean known = buySeries.size() > 0 && buySeries.lastEnd() > tomorrow + HOUR;
             span = known ? ChartOptions.Span.TODAY_TOMORROW : ChartOptions.Span.TODAY;
         }
         switch (span) {
@@ -70,12 +82,16 @@ final class ChartModel {
         for (long m = tomorrow; m < to; m = addDays(m, 1, zone)) if (m > from) midnights.add(m);
         if (from < midnight && midnight < to) midnights.add(0, midnight);
 
-        buy = bucket(d.buy, o.hourly ? HOUR : 0, Long.MAX_VALUE);
-        sell = o.sellStyle == ChartOptions.SellStyle.OFF ? new ArrayList<>() : bucket(d.sell, o.hourly ? HOUR : 0, Long.MAX_VALUE);
+        buy = bucket(buySeries, o.hourly ? HOUR : 0, Long.MAX_VALUE);
+        sell = o.sellStyle == ChartOptions.SellStyle.OFF ? new ArrayList<>() : bucket(sellSeries, o.hourly ? HOUR : 0, Long.MAX_VALUE);
         forecast = o.showForecast ? bucket(d.forecast, o.hourly ? HOUR : 0, Long.MAX_VALUE) : new ArrayList<>();
         actual = o.showActual ? bucket(d.actual, o.hourly ? HOUR : 15 * 60_000L, now) : new ArrayList<>();
         liveKw = o.showActual && Double.isFinite(d.liveKw) && now - d.liveAt < 15 * 60_000L ? d.liveKw : Double.NaN;
         hasData = !buy.isEmpty() || !sell.isEmpty() || !forecast.isEmpty() || !actual.isEmpty();
+        long pf = Long.MAX_VALUE;
+        for (Slot s : buy) if (s.predicted) { pf = Math.min(pf, s.start); break; }
+        for (Slot s : sell) if (s.predicted) { pf = Math.min(pf, s.start); break; }
+        predictedFrom = pf;
 
         // Value axes.
         double lo = 0, hi = Math.max(o.priceTop, 0.0);
@@ -144,35 +160,39 @@ final class ChartModel {
             for (int i = 0; i < s.size(); i++) {
                 if (s.end[i] <= from || s.start[i] >= to) continue;
                 long end = Math.min(s.end[i], limit);
-                out.add(new Slot(s.start[i], s.end[i], s.value[i], (s.start[i] + Math.max(s.start[i], end)) / 2));
+                out.add(new Slot(s.start[i], s.end[i], s.value[i], (s.start[i] + Math.max(s.start[i], end)) / 2,
+                    s.predicted[i]));
             }
             return out;
         }
         long b0 = Long.MIN_VALUE, dataEnd = 0;
         double sum = 0, weight = 0;
+        boolean predicted = false;
         for (int i = 0; i < s.size(); i++) {
             if (s.end[i] <= from || s.start[i] >= to) continue;
             long b = floorTo(s.start[i], length, zone);
             if (b != b0) {
-                if (weight > 0) out.add(slot(b0, length, sum / weight, dataEnd));
+                if (weight > 0) out.add(slot(b0, length, sum / weight, dataEnd, predicted));
                 b0 = b;
                 sum = 0;
                 weight = 0;
                 dataEnd = 0;
+                predicted = false;
             }
             double w = Math.max(1, Math.min(s.end[i], b + length) - s.start[i]);
             sum += s.value[i] * w;
             weight += w;
             dataEnd = Math.max(dataEnd, Math.min(s.end[i], limit));
+            predicted |= s.predicted[i];
         }
-        if (weight > 0) out.add(slot(b0, length, sum / weight, dataEnd));
+        if (weight > 0) out.add(slot(b0, length, sum / weight, dataEnd, predicted));
         return out;
     }
 
-    private static Slot slot(long b, long length, double value, long dataEnd) {
+    private static Slot slot(long b, long length, double value, long dataEnd, boolean predicted) {
         long end = b + length;
         long covered = Math.max(b, Math.min(end, dataEnd));
-        return new Slot(b, end, value, covered >= end ? b + length / 2 : (b + covered) / 2);
+        return new Slot(b, end, value, covered >= end ? b + length / 2 : (b + covered) / 2, predicted);
     }
 
     /** Nice steps from a rough size up: 1, 2, 2.5, 5, 10, 20... times a power of ten. */
