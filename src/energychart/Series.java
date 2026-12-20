@@ -7,18 +7,27 @@ import java.util.Arrays;
 import java.util.Comparator;
 import java.util.List;
 
-/** Immutable time slots: slot i spans [start, end) in epoch milliseconds and holds value. Sorted by start. */
+/**
+ * Immutable time slots: slot i spans [start, end) in epoch milliseconds and holds value. Sorted by start. A slot can
+ * be predicted rather than published, such as a price before the day-ahead auction's result is out.
+ */
 final class Series {
     static final Series EMPTY = new Series(new long[0], new long[0], new double[0]);
 
     final long[] start;
     final long[] end;
     final double[] value;
+    final boolean[] predicted;
 
     Series(long[] start, long[] end, double[] value) {
+        this(start, end, value, new boolean[start.length]);
+    }
+
+    Series(long[] start, long[] end, double[] value, boolean[] predicted) {
         this.start = start;
         this.end = end;
         this.value = value;
+        this.predicted = predicted;
     }
 
     int size() { return start.length; }
@@ -27,9 +36,31 @@ final class Series {
 
     long lastEnd() { return start.length == 0 ? Long.MIN_VALUE : end[end.length - 1]; }
 
+    boolean hasPredicted() {
+        for (boolean p : predicted) if (p) return true;
+        return false;
+    }
+
+    /** The published slots only. */
+    Series withoutPredicted() {
+        if (!hasPredicted()) return this;
+        int n = 0;
+        for (boolean p : predicted) if (!p) n++;
+        long[] s = new long[n], e = new long[n];
+        double[] v = new double[n];
+        for (int i = 0, k = 0; i < size(); i++) {
+            if (predicted[i]) continue;
+            s[k] = start[i];
+            e[k] = end[i];
+            v[k++] = value[i];
+        }
+        return new Series(s, e, v);
+    }
+
     /**
-     * Builds a series from rows of {start ms, end ms or 0, value}. Rows are sorted, a repeated start keeps its first
-     * row and a missing end becomes the next start, or the usual slot length for the last one.
+     * Builds a series from rows of {start ms, end ms or 0, value} or {start ms, end ms or 0, value, predicted 0 or 1}.
+     * Rows are sorted, a repeated start keeps its first row and a missing end becomes the next start, or the usual
+     * slot length for the last one.
      */
     static Series fromRows(List<double[]> rows, long fallbackLength) {
         if (rows.isEmpty()) return EMPTY;
@@ -45,11 +76,13 @@ final class Series {
         int n = unique.size();
         long[] s = new long[n], e = new long[n];
         double[] v = new double[n];
+        boolean[] p = new boolean[n];
         long usual = usualLength(unique, fallbackLength);
         for (int k = 0; k < n; k++) {
             double[] r = unique.get(k);
             s[k] = (long) r[0];
             v[k] = r[2];
+            p[k] = r.length > 3 && r[3] != 0;
             long end = (long) r[1];
             if (end <= s[k]) {
                 long next = k + 1 < n ? (long) unique.get(k + 1)[0] : Long.MAX_VALUE;
@@ -57,7 +90,7 @@ final class Series {
             }
             e[k] = end;
         }
-        return new Series(s, e, v);
+        return new Series(s, e, v, p);
     }
 
     /** The most common gap between starts, which is the slot length when rows give no end. */

@@ -6,6 +6,7 @@ A native dashboard card for [Kiosk Satellite](https://github.com/jxlarrea/kiosk-
 - **Sell (feed-in) price** as a step line, with the hours where feeding in *costs* money shaded red
 - **Solar forecast** (Solcast) as a dashed line
 - **Solar production** as a solid line, with a dot for the live value
+- **Predicted prices** for the hours whose day-ahead prices are not out yet, hatched and dotted so they never pass for published ones
 - **Buy now, Sell now and Solar now** in the header, each with its unit
 
 It is built for the price forecasts of [Solar & Battery Payback](https://github.com/AivarasAukselis/ha-solar-payback), and reads any sensor that keeps Predbat-style `raw_today` lists.
@@ -16,6 +17,10 @@ From 2027, once net metering (saldering) ends, the sell price drops well below t
 
 ![A sunny day in 2027](docs/summer-step.png)
 
+Before the day-ahead prices come out (around 13:00), [Solar & Battery Payback](https://github.com/AivarasAukselis/ha-solar-payback) can fill tomorrow with predicted prices, for example from EPEX Predictor. The card then already shows tomorrow, marked as predicted, and swaps in the published prices as soon as they arrive:
+
+![Tomorrow predicted, before the day-ahead prices are out](docs/winter-predicted.png)
+
 The screenshots come from `tools/preview.py` with made-up data. On the kiosk the header and legend are native template blocks in your dashboard's skin.
 
 ## Reading the chart
@@ -24,7 +29,8 @@ The screenshots come from `tools/preview.py` with made-up data. On the kiosk the
 | --- | --- |
 | Buy price | Bars, one per hour (or per published slot). Past hours are dimmed and the current hour is solid |
 | Sell price | Lavender step line. Prices are flat per slot, so steps rather than a smoothed curve. Red shading below zero marks hours where feeding in costs money |
-| Cheapest and dearest hour ahead | Value labels above those bars, counted from now on, not from the start of the day |
+| Cheapest and dearest hour ahead | Value labels above those bars, counted from now on, not from the start of the day. On a predicted bar the label is outlined and starts with ≈ |
+| Predicted prices | Hatched bars with a solid edge at their value, and a dotted sell line, on a lightly tinted stretch labelled **Predicted**. Tapping one shows "predicted" next to the hour |
 | Solar forecast | Dashed line on the kW axis (right) |
 | Solar production | Solid line on the kW axis, with a dark outline so it stays readable over yellow and orange bars. The dot at the now line is the live reading |
 | Days | Midnight is a dashed line, and its axis label is the weekday |
@@ -77,13 +83,14 @@ Edit a native dashboard, choose **Add card** and pick **Energy prices** under In
 | Sell price forecast | `sensor.general_house_solar_battery_export_price_forecast` | Same format, for the feed-in price |
 | Solar forecast today / tomorrow | `sensor.general_house_solcast_pv_forecast_forecast_today` / `_tomorrow` | Solcast sensors with `detailedForecast` |
 | Solar power | `sensor.general_house_solis_s6_eh3p_total_pv_power` | Live PV power, W or kW |
-| Time span | Today, and tomorrow once known | Or: always today and tomorrow, today only, or the next 24 hours from 2 hours ago |
+| Time span | Today, and tomorrow once known | Or: always today and tomorrow, today only, or the next 24 hours from 2 hours ago. Predicted prices count as known |
 | Price bars | Hourly average | Or each slot as published, such as quarter hours |
 | Sell price | Step line | Or a marker in each bar, or hidden |
 | Sell price color / Solar color | Lavender / yellow | |
 | Show solar forecast / production | On | |
 | Label cheapest and dearest hour | On | |
 | Dim past hours | On | |
+| Show predicted prices | On | Off shows published prices only, as before |
 | Show current values | On | The Buy now, Sell now and Solar now header |
 | Show legend | On | |
 | Price axis at least (cents) | 40 | The price axis always reaches this, so a cheap day doesn't look expensive. It grows when prices are higher |
@@ -98,7 +105,7 @@ The card also has the usual **Actions**, **Visibility** and **Size** settings. T
 
 The plugin talks only to your own Home Assistant, through Kiosk Satellite's connection and token. It never sees the token and sends nothing anywhere else.
 
-- **Prices and forecast**: one `render_template` subscription per set of entities. The template runs inside Home Assistant, reads `raw_today`, `raw_tomorrow`, `detailedForecast`, `prices` or `forecast` and sends back compact `[series, start, end, value]` rows. Home Assistant sends a new result whenever one of the sensors changes. The entity IDs are passed as template variables.
+- **Prices and forecast**: one `render_template` subscription per set of entities. The template runs inside Home Assistant, reads `raw_today`, `raw_tomorrow`, `detailedForecast`, `prices` or `forecast` and sends back compact `[series, start, end, value, predicted]` rows. A slot with `predicted: true` is a predicted price. Home Assistant sends a new result whenever one of the sensors changes. The entity IDs are passed as template variables.
 - **Solar production**: `recorder/statistics_during_period` with 5-minute means, converted to kW by Home Assistant, from midnight to now. It is refreshed every 5 minutes, only while a card is on screen. For a sensor without statistics it falls back to `history/history_during_period`, read in 3-hour parts.
 - **Live solar power**: Kiosk Satellite's entity subscription for the PV sensor.
 

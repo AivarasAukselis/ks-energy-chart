@@ -45,6 +45,25 @@ public final class Preview {
         render(new File(out, "summer-marker.png"), summer, args("marker", "hour"), summerNow, Float.NaN, "Today & tomorrow");
         render(new File(out, "summer-native.png"), summer, args("step", "native"), summerNow, 0.30f, "Today & tomorrow");
         render(new File(out, "loading.png"), null, args("step", "hour"), winterNow, Float.NaN, "Today & tomorrow");
+        // Before the day-ahead prices are out: tomorrow is predicted.
+        long morning = at(2026, 12, 9, 10, 40);
+        EnergySnapshot early = predictedFrom(winter(morning), at(2026, 12, 10, 0, 0));
+        render(new File(out, "winter-predicted.png"), early, args("step", "hour"), morning, Float.NaN, "Today & tomorrow");
+        render(new File(out, "winter-predicted-tooltip.png"), early, args("step", "hour"), morning, 0.78f, "Today & tomorrow");
+        render(new File(out, "summer-predicted-marker.png"), predictedFrom(summer(summerNow), at(2027, 5, 19, 0, 0)),
+            args("marker", "hour"), summerNow, Float.NaN, "Today & tomorrow");
+    }
+
+    /** The same data with every buy and sell slot from a time on marked as predicted. */
+    static EnergySnapshot predictedFrom(EnergySnapshot d, long from) {
+        return new EnergySnapshot(predictedFrom(d.buy, from), predictedFrom(d.sell, from), d.forecast, d.actual,
+            d.liveKw, d.liveAt, d.problem, d.loaded);
+    }
+
+    static Series predictedFrom(Series s, long from) {
+        boolean[] p = new boolean[s.size()];
+        for (int i = 0; i < p.length; i++) p[i] = s.start[i] >= from;
+        return new Series(s.start, s.end, s.value, p);
     }
 
     static Map<String, Object> args(String sell, String resolution) {
@@ -110,7 +129,8 @@ public final class Preview {
         lx = legend(g, lx, ly, "Buy price", o.priceColor(0.3), 0);
         lx = legend(g, lx, ly, "Sell price", o.sellColor, 1);
         lx = legend(g, lx, ly, "Forecast", 0xbfe3e3e3, 2);
-        legend(g, lx, ly, "Solar", o.solarColor, 3);
+        lx = legend(g, lx, ly, "Solar", o.solarColor, 3);
+        if (data != null && (data.buy.hasPredicted() || data.sell.hasPredicted())) legend(g, lx, ly, "Predicted", o.priceColor(0.3), 4);
         ImageIO.write(img, "png", file);
         System.out.println("Wrote " + file);
     }
@@ -142,6 +162,21 @@ public final class Preview {
         if (kind == 0) {
             g.fill(new RoundRectangle2D.Float(x, cy - 5 * DENSITY, 10 * DENSITY, 10 * DENSITY, 4 * DENSITY, 4 * DENSITY));
             s = 10 * DENSITY;
+        } else if (kind == 4) {
+            // A hatched bar, as the template's vector draws it.
+            float box = 10 * DENSITY, bx = x, by = cy - 5 * DENSITY;
+            g.setColor(new Color(color & 0x00ffffff | 0x40000000, true));
+            g.fill(new RoundRectangle2D.Float(bx, by, box, box, 3 * DENSITY, 3 * DENSITY));
+            g.setColor(new Color(color & 0x00ffffff | 0x73000000, true));
+            g.setStroke(new BasicStroke(0.8f * DENSITY));
+            for (float k = 3.3f; k < 20; k += 3.3f) {
+                float xa = Math.max(0, k - 10), xb = Math.min(10, k);
+                g.draw(new Line2D.Float(bx + xa * DENSITY, by + (k - xa) * DENSITY, bx + xb * DENSITY, by + (k - xb) * DENSITY));
+            }
+            g.setColor(new Color(color, true));
+            g.setStroke(new BasicStroke(1.5f * DENSITY));
+            g.draw(new Line2D.Float(bx, by + 0.75f * DENSITY, bx + box, by + 0.75f * DENSITY));
+            s = box;
         } else {
             float[] dash = kind == 2 ? new float[] {4 * DENSITY, 3 * DENSITY} : null;
             g.setStroke(dash == null ? new BasicStroke(2.2f * DENSITY, BasicStroke.CAP_BUTT, BasicStroke.JOIN_MITER)

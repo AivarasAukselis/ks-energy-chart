@@ -207,6 +207,7 @@
           "show_actual": "=config.show_actual",
           "show_extremes": "=config.show_extremes",
           "dim_past": "=config.dim_past",
+          "show_predicted": "=config.show_predicted",
           "price_top": "=config.price_top",
           "blend": "=config.blend",
           "thresholds": "=config.thresholds",
@@ -403,6 +404,93 @@
               {
                 "type": "text",
                 "text": "Solar",
+                "size": "=size.state",
+                "color": "skin.muted"
+              }
+            ]
+          },
+          {
+            "type": "row",
+            "gap": 6,
+            "visible": "=config.show_predicted != false && config.span != 'today' && (num(attr(config.entity, 'predicted_slots')) ?? 0) > 0",
+            "children": [
+              {
+                "type": "vector",
+                "width": 12,
+                "height": 12,
+                "view_box": [
+                  12,
+                  12
+                ],
+                "ops": [
+                  {
+                    "type": "rect",
+                    "x": 0,
+                    "y": 0,
+                    "w": 12,
+                    "h": 12,
+                    "r": 1.5,
+                    "fill": "=alpha(tc[floor(len(tc) / 2)], 0.25)"
+                  },
+                  {
+                    "type": "line",
+                    "x1": 0,
+                    "y1": 4,
+                    "x2": 4,
+                    "y2": 0,
+                    "stroke": "=alpha(tc[floor(len(tc) / 2)], 0.45)",
+                    "width": 0.8
+                  },
+                  {
+                    "type": "line",
+                    "x1": 0,
+                    "y1": 8,
+                    "x2": 8,
+                    "y2": 0,
+                    "stroke": "=alpha(tc[floor(len(tc) / 2)], 0.45)",
+                    "width": 0.8
+                  },
+                  {
+                    "type": "line",
+                    "x1": 0,
+                    "y1": 12,
+                    "x2": 12,
+                    "y2": 0,
+                    "stroke": "=alpha(tc[floor(len(tc) / 2)], 0.45)",
+                    "width": 0.8
+                  },
+                  {
+                    "type": "line",
+                    "x1": 4,
+                    "y1": 12,
+                    "x2": 12,
+                    "y2": 4,
+                    "stroke": "=alpha(tc[floor(len(tc) / 2)], 0.45)",
+                    "width": 0.8
+                  },
+                  {
+                    "type": "line",
+                    "x1": 8,
+                    "y1": 12,
+                    "x2": 12,
+                    "y2": 8,
+                    "stroke": "=alpha(tc[floor(len(tc) / 2)], 0.45)",
+                    "width": 0.8
+                  },
+                  {
+                    "type": "line",
+                    "x1": 0,
+                    "y1": 0.75,
+                    "x2": 12,
+                    "y2": 0.75,
+                    "stroke": "=tc[floor(len(tc) / 2)]",
+                    "width": 1.5
+                  }
+                ]
+              },
+              {
+                "type": "text",
+                "text": "Predicted",
                 "size": "=size.state",
                 "color": "skin.muted"
               }

@@ -17,7 +17,8 @@ import java.util.Locale;
 /**
  * Draws one frame of the chart: buy price bars, the sell price as a step line or markers, solar forecast and
  * production lines over a shared zero line, the now marker, the cheapest and dearest hours ahead and, while a finger
- * is on the chart, the values of the hour under it.
+ * is on the chart, the values of the hour under it. Predicted prices are hatched bars and a dotted sell line on a
+ * lightly tinted, labelled stretch, so they never pass for published ones.
  */
 final class ChartPainter {
     static final int NEGATIVE_EXPORT = 0xfff24949;
@@ -65,6 +66,7 @@ final class ChartPainter {
         bottom = h - 18 * dp;
 
         grid(c, kwAxis);
+        predictedBand(c);
         midnights(c);
         long[] selected = selection(selectX);
         if (selected != null) {
@@ -76,6 +78,7 @@ final class ChartPainter {
         if (o.showForecast) forecast(c);
         if (o.showActual) actual(c);
         RectF pill = nowMarker(c);
+        predictedLabel(c, pill);
         if (o.showExtremes) {
             extreme(c, m.dearest, pill);
             extreme(c, m.cheapest, pill);
@@ -198,7 +201,9 @@ final class ChartPainter {
             float gap = narrow ? 0 : Math.min(0.14f * (x1 - x0), 3 * dp);
             float y = yPrice(s.value);
             double alpha = i == m.current ? 0.95 : s.end <= m.now ? (o.dimPast ? 0.25 : 0.5) : 0.5;
-            fill.setColor(Colors.fade(o.priceColor(s.value), alpha));
+            int color = o.priceColor(s.value);
+            // A predicted price: a faint bar with hatching and a solid edge at its value.
+            fill.setColor(Colors.fade(color, s.predicted ? alpha * 0.45 : alpha));
             rect.set(x0 + gap / 2, Math.min(y, zero), x1 - gap / 2, Math.max(y, zero));
             if (rect.bottom - rect.top < 1) rect.top = rect.bottom - 1;
             if (narrow) {
@@ -207,7 +212,64 @@ final class ChartPainter {
                 float r = Math.min(2 * dp, (rect.right - rect.left) / 2);
                 c.drawRoundRect(rect, r, r, fill);
             }
+            if (s.predicted) {
+                hatch(c, rect, Colors.fade(color, alpha * 0.6));
+                stroke.setColor(Colors.fade(color, Math.min(1, alpha * 1.6)));
+                stroke.setStrokeWidth(1.5f * dp);
+                stroke.setStrokeCap(Paint.Cap.BUTT);
+                float edge = s.value >= 0 ? rect.top + 0.75f * dp : rect.bottom - 0.75f * dp;
+                c.drawLine(rect.left, edge, rect.right, edge, stroke);
+                stroke.setStrokeCap(Paint.Cap.ROUND);
+            }
         }
+    }
+
+    /**
+     * Diagonal stripes inside a box, placed on one grid for the whole chart so the stripes of neighbouring bars line
+     * up into one pattern.
+     */
+    private void hatch(Canvas c, RectF box, int color) {
+        float spacing = 6 * dp;
+        stroke.setColor(color);
+        stroke.setStrokeWidth(0.8f * dp);
+        stroke.setStrokeCap(Paint.Cap.BUTT);
+        // Lines x + y = k, rising to the right.
+        double k0 = Math.ceil((box.left + box.top) / spacing) * spacing;
+        for (double k = k0; k < box.right + box.bottom; k += spacing) {
+            float xa = (float) Math.max(box.left, k - box.bottom), xb = (float) Math.min(box.right, k - box.top);
+            if (xb - xa < 0.5f) continue;
+            c.drawLine(xa, (float) (k - xa), xb, (float) (k - xb), stroke);
+        }
+        stroke.setStrokeCap(Paint.Cap.ROUND);
+    }
+
+    /** A faint tint behind the predicted stretch. */
+    private void predictedBand(Canvas c) {
+        if (m.predictedFrom >= m.to) return;
+        float x0 = Math.max(left, x(m.predictedFrom));
+        fill.setColor(Colors.withAlpha(o.text, 0.035));
+        c.drawRect(x0, top, right, bottom, fill);
+    }
+
+    /** "Predicted" over the predicted stretch, in the band above the chart, clear of the now label. */
+    private void predictedLabel(Canvas c, RectF avoid) {
+        if (m.predictedFrom >= m.to) return;
+        text.setTextSize(10 * dp);
+        text.setTypeface(Typeface.DEFAULT_BOLD);
+        text.setTextAlign(Paint.Align.LEFT);
+        String label = "Predicted";
+        float tw = text.measureText(label);
+        float base = top - 7 * dp;
+        text.setTypeface(Typeface.DEFAULT);
+        float l = Math.max(x(m.predictedFrom) + 4 * dp, text.measureText("€/kWh") + 10 * dp);
+        text.setTypeface(Typeface.DEFAULT_BOLD);
+        if (avoid != null && l < avoid.right + 4 * dp && l + tw > avoid.left - 4 * dp) l = avoid.right + 6 * dp;
+        float limit = o.showForecast || o.showActual ? right - text.measureText("kW") - 6 * dp : right;
+        if (l + tw <= limit) {
+            text.setColor(o.muted);
+            c.drawText(label, l, base, text);
+        }
+        text.setTypeface(Typeface.DEFAULT);
     }
 
     private void sell(Canvas c) {
@@ -216,7 +278,9 @@ final class ChartPainter {
         // Hours where feeding in costs money.
         fill.setColor(Colors.withAlpha(NEGATIVE_EXPORT, 0.22));
         for (ChartModel.Slot s : m.sell) {
-            if (s.value < 0) c.drawRect(x(s.start), zero, x(s.end), yPrice(s.value), fill);
+            if (s.value >= 0) continue;
+            fill.setColor(Colors.withAlpha(NEGATIVE_EXPORT, s.predicted ? 0.12 : 0.22));
+            c.drawRect(x(s.start), zero, x(s.end), yPrice(s.value), fill);
         }
         if (o.sellStyle == ChartOptions.SellStyle.MARKER) {
             float half = 1.25f * dp;
@@ -225,26 +289,48 @@ final class ChartPainter {
                 float y = yPrice(s.value);
                 fill.setColor(Colors.withAlpha(o.card, 0.8));
                 c.drawRect(x0 + inset - dp, y - half - dp, x1 - inset + dp, y + half + dp, fill);
-                fill.setColor(fadeIfPast(o.sellColor, s));
+                fill.setColor(s.predicted ? Colors.fade(o.sellColor, 0.55) : fadeIfPast(o.sellColor, s));
                 c.drawRect(x0 + inset, y - half, x1 - inset, y + half, fill);
             }
             return;
         }
-        path.reset();
-        long prevEnd = Long.MIN_VALUE;
-        for (ChartModel.Slot s : m.sell) {
-            float y = yPrice(s.value);
-            if (s.start != prevEnd) path.moveTo(x(s.start), y);
-            else path.lineTo(x(s.start), y);
-            path.lineTo(x(s.end), y);
-            prevEnd = s.end;
+        // Published prices as a solid step line, predicted ones dotted, joined where one turns into the other.
+        for (boolean predicted : new boolean[] {false, true}) {
+            path.reset();
+            boolean any = false;
+            long prevEnd = Long.MIN_VALUE;
+            for (ChartModel.Slot s : m.sell) {
+                if (s.predicted != predicted) continue;
+                float y = yPrice(s.value);
+                if (s.start != prevEnd) {
+                    // A predicted run starts with the step down or up from the last published price.
+                    ChartModel.Slot before = predicted ? ChartModel.at(m.sell, s.start - 1) : null;
+                    boolean join = before != null && !before.predicted;
+                    path.moveTo(x(s.start), join ? yPrice(before.value) : y);
+                    if (join) path.lineTo(x(s.start), y);
+                } else {
+                    path.lineTo(x(s.start), y);
+                }
+                path.lineTo(x(s.end), y);
+                prevEnd = s.end;
+                any = true;
+            }
+            if (!any) continue;
+            // Dots: short dashes with round ends. The halo gets the same dots, so it doesn't draw a solid band.
+            if (predicted) stroke.setPathEffect(new DashPathEffect(new float[] {0.5f * dp, 4 * dp}, 0));
+            halo(c, path, 2 * dp);
+            stroke.setColor(o.sellColor);
+            stroke.setStrokeWidth(predicted ? 2.2f * dp : 2 * dp);
+            if (predicted) {
+                stroke.setStrokeCap(Paint.Cap.ROUND);
+                stroke.setStrokeJoin(Paint.Join.ROUND);
+            } else {
+                stroke.setStrokeCap(Paint.Cap.BUTT);
+                stroke.setStrokeJoin(Paint.Join.MITER);
+            }
+            c.drawPath(path, stroke);
+            stroke.setPathEffect(null);
         }
-        halo(c, path, 2 * dp);
-        stroke.setStrokeCap(Paint.Cap.BUTT);
-        stroke.setStrokeJoin(Paint.Join.MITER);
-        stroke.setColor(o.sellColor);
-        stroke.setStrokeWidth(2 * dp);
-        c.drawPath(path, stroke);
         stroke.setStrokeCap(Paint.Cap.ROUND);
         stroke.setStrokeJoin(Paint.Join.ROUND);
     }
@@ -385,7 +471,7 @@ final class ChartPainter {
         int color = o.priceColor(s.value);
         text.setTextSize(10 * dp);
         text.setTypeface(Typeface.DEFAULT_BOLD);
-        String label = String.format(Locale.US, "%.2f", s.value);
+        String label = (s.predicted ? "≈" : "") + String.format(Locale.US, "%.2f", s.value);
         float tw = text.measureText(label), cw = tw + 8 * dp, ch = 15 * dp;
         float cx = (x(s.start) + x(s.end)) / 2;
         float l = Math.max(left - 4 * dp, Math.min(right + 4 * dp - cw, cx - cw / 2));
@@ -397,9 +483,19 @@ final class ChartPainter {
         rect.set(l, t, l + cw, t + ch);
         fill.setColor(Colors.withAlpha(o.card, 0.85));
         c.drawRoundRect(new RectF(rect.left - dp, rect.top - dp, rect.right + dp, rect.bottom + dp), 5 * dp, 5 * dp, fill);
-        fill.setColor(Colors.withAlpha(color, 1));
-        c.drawRoundRect(rect, 4 * dp, 4 * dp, fill);
-        text.setColor(Colors.luminance(color) > 0.55 ? 0xff151515 : 0xffffffff);
+        if (s.predicted) {
+            // Outlined rather than filled, like the bar under it.
+            fill.setColor(Colors.withAlpha(color, 0.18));
+            c.drawRoundRect(rect, 4 * dp, 4 * dp, fill);
+            stroke.setColor(color);
+            stroke.setStrokeWidth(1.2f * dp);
+            c.drawRoundRect(rect, 4 * dp, 4 * dp, stroke);
+            text.setColor(o.text);
+        } else {
+            fill.setColor(Colors.withAlpha(color, 1));
+            c.drawRoundRect(rect, 4 * dp, 4 * dp, fill);
+            text.setColor(Colors.luminance(color) > 0.55 ? 0xff151515 : 0xffffffff);
+        }
         text.setTextAlign(Paint.Align.CENTER);
         c.drawText(label, rect.left + cw / 2, rect.top + ch / 2 + centerOffset(text), text);
         text.setTypeface(Typeface.DEFAULT);
@@ -431,6 +527,7 @@ final class ChartPainter {
         if (a != null) { rows.add(new String[] {"Solar", String.format(Locale.US, "%.2f kW", a.value)}); swatches.add(o.solarColor); }
         SimpleDateFormat day = format("EEE HH:mm"), hour = format("HH:mm");
         String title = day.format(new Date(sel[0])) + "–" + hour.format(new Date(sel[1]));
+        if ((b != null && b.predicted) || (s != null && s.predicted)) title += " · predicted";
         if (rows.isEmpty()) rows.add(new String[] {"No data", ""});
 
         float pad = 8 * dp, rowH = 17 * dp, sw = 8 * dp;
