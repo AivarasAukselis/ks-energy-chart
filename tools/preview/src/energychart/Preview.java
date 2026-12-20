@@ -167,12 +167,13 @@ public final class Preview {
             float box = 10 * DENSITY, bx = x, by = cy - 5 * DENSITY;
             g.setColor(new Color(color & 0x00ffffff | 0x40000000, true));
             g.fill(new RoundRectangle2D.Float(bx, by, box, box, 3 * DENSITY, 3 * DENSITY));
-            g.setColor(new Color(color, true));
-            g.setStroke(new BasicStroke(1.1f * DENSITY));
+            g.setColor(new Color(color & 0x00ffffff | 0x73000000, true));
+            g.setStroke(new BasicStroke(0.8f * DENSITY));
             for (float k = 3.3f; k < 20; k += 3.3f) {
                 float xa = Math.max(0, k - 10), xb = Math.min(10, k);
                 g.draw(new Line2D.Float(bx + xa * DENSITY, by + (k - xa) * DENSITY, bx + xb * DENSITY, by + (k - xb) * DENSITY));
             }
+            g.setColor(new Color(color, true));
             g.setStroke(new BasicStroke(1.5f * DENSITY));
             g.draw(new Line2D.Float(bx, by + 0.75f * DENSITY, bx + box, by + 0.75f * DENSITY));
             s = box;

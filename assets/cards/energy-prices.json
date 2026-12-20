@@ -430,7 +430,7 @@
                     "w": 12,
                     "h": 12,
                     "r": 1.5,
-                    "fill": "=alpha(tc[floor(len(tc) / 2)], 0.3)"
+                    "fill": "=alpha(tc[floor(len(tc) / 2)], 0.25)"
                   },
                   {
                     "type": "line",
@@ -438,8 +438,8 @@
                     "y1": 4,
                     "x2": 4,
                     "y2": 0,
-                    "stroke": "=alpha(tc[floor(len(tc) / 2)], 0.9)",
-                    "width": 1.1
+                    "stroke": "=alpha(tc[floor(len(tc) / 2)], 0.45)",
+                    "width": 0.8
                   },
                   {
                     "type": "line",
@@ -447,8 +447,8 @@
                     "y1": 8,
                     "x2": 8,
                     "y2": 0,
-                    "stroke": "=alpha(tc[floor(len(tc) / 2)], 0.9)",
-                    "width": 1.1
+                    "stroke": "=alpha(tc[floor(len(tc) / 2)], 0.45)",
+                    "width": 0.8
                   },
                   {
                     "type": "line",
@@ -456,8 +456,8 @@
                     "y1": 12,
                     "x2": 12,
                     "y2": 0,
-                    "stroke": "=alpha(tc[floor(len(tc) / 2)], 0.9)",
-                    "width": 1.1
+                    "stroke": "=alpha(tc[floor(len(tc) / 2)], 0.45)",
+                    "width": 0.8
                   },
                   {
                     "type": "line",
@@ -465,8 +465,8 @@
                     "y1": 12,
                     "x2": 12,
                     "y2": 4,
-                    "stroke": "=alpha(tc[floor(len(tc) / 2)], 0.9)",
-                    "width": 1.1
+                    "stroke": "=alpha(tc[floor(len(tc) / 2)], 0.45)",
+                    "width": 0.8
                   },
                   {
                     "type": "line",
@@ -474,8 +474,8 @@
                     "y1": 12,
                     "x2": 12,
                     "y2": 8,
-                    "stroke": "=alpha(tc[floor(len(tc) / 2)], 0.9)",
-                    "width": 1.1
+                    "stroke": "=alpha(tc[floor(len(tc) / 2)], 0.45)",
+                    "width": 0.8
                   },
                   {
                     "type": "line",

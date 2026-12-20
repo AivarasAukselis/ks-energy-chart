@@ -203,7 +203,7 @@ final class ChartPainter {
             double alpha = i == m.current ? 0.95 : s.end <= m.now ? (o.dimPast ? 0.25 : 0.5) : 0.5;
             int color = o.priceColor(s.value);
             // A predicted price: a faint bar with hatching and a solid edge at its value.
-            fill.setColor(Colors.fade(color, s.predicted ? alpha * 0.35 : alpha));
+            fill.setColor(Colors.fade(color, s.predicted ? alpha * 0.45 : alpha));
             rect.set(x0 + gap / 2, Math.min(y, zero), x1 - gap / 2, Math.max(y, zero));
             if (rect.bottom - rect.top < 1) rect.top = rect.bottom - 1;
             if (narrow) {
@@ -213,8 +213,8 @@ final class ChartPainter {
                 c.drawRoundRect(rect, r, r, fill);
             }
             if (s.predicted) {
-                hatch(c, rect, Colors.fade(color, Math.min(1, alpha * 1.6)));
-                stroke.setColor(Colors.fade(color, Math.min(1, alpha * 1.8)));
+                hatch(c, rect, Colors.fade(color, alpha * 0.6));
+                stroke.setColor(Colors.fade(color, Math.min(1, alpha * 1.6)));
                 stroke.setStrokeWidth(1.5f * dp);
                 stroke.setStrokeCap(Paint.Cap.BUTT);
                 float edge = s.value >= 0 ? rect.top + 0.75f * dp : rect.bottom - 0.75f * dp;
@@ -229,9 +229,9 @@ final class ChartPainter {
      * up into one pattern.
      */
     private void hatch(Canvas c, RectF box, int color) {
-        float spacing = 5 * dp;
+        float spacing = 6 * dp;
         stroke.setColor(color);
-        stroke.setStrokeWidth(1.1f * dp);
+        stroke.setStrokeWidth(0.8f * dp);
         stroke.setStrokeCap(Paint.Cap.BUTT);
         // Lines x + y = k, rising to the right.
         double k0 = Math.ceil((box.left + box.top) / spacing) * spacing;
