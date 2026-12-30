@@ -3,7 +3,7 @@
   "apiVersion": 1,
   "id": "energy-price-chart",
   "name": "Energy Price Chart",
-  "version": "1.2.0",
+  "version": "1.2.1",
   "minAndroidSdk": 24,
   "minAppVersion": "2026.12.10",
   "entryClass": "energychart.EnergyChartPlugin",

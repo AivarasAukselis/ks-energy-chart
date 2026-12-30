@@ -2,6 +2,10 @@
 
 Each version's section becomes its release notes, which Kiosk Satellite shows before an update.
 
+## v1.2.1 - 2026-12-30
+
+- **Fixed: "The price lists are too large for one update" and an empty chart.** Price predictions can run for five days, and all of them were sent to the kiosk. Now only the hours the chart can show are sent, in a shorter form.
+
 ## v1.2.0 - 2026-12-20
 
 - **Predicted prices look different from published ones.** Slots that Solar & Battery Payback marks as predicted (from v1.7.0, for example from EPEX Predictor) are drawn as hatched bars with a dotted sell line, on a tinted stretch labelled **Predicted**. The cheapest or dearest label on a predicted hour is outlined and starts with ≈, the tap-for-details box says "predicted", and the legend gets a **Predicted** entry while there are any.

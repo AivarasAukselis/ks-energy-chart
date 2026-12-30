@@ -105,7 +105,7 @@ The card also has the usual **Actions**, **Visibility** and **Size** settings. T
 
 The plugin talks only to your own Home Assistant, through Kiosk Satellite's connection and token. It never sees the token and sends nothing anywhere else.
 
-- **Prices and forecast**: one `render_template` subscription per set of entities. The template runs inside Home Assistant, reads `raw_today`, `raw_tomorrow`, `detailedForecast`, `prices` or `forecast` and sends back compact `[series, start, end, value, predicted]` rows. A slot with `predicted: true` is a predicted price. Home Assistant sends a new result whenever one of the sensors changes. The entity IDs are passed as template variables.
+- **Prices and forecast**: one `render_template` subscription per set of entities. The template runs inside Home Assistant, reads `raw_today`, `raw_tomorrow`, `detailedForecast`, `prices` or `forecast` and sends back compact `[series, start, length, value, predicted]` rows, only for the hours the chart can show (today and tomorrow). A slot with `predicted: true` is a predicted price. Home Assistant sends a new result whenever one of the sensors changes. The entity IDs are passed as template variables.
 - **Solar production**: `recorder/statistics_during_period` with 5-minute means, converted to kW by Home Assistant, from midnight to now. It is refreshed every 5 minutes, only while a card is on screen. For a sensor without statistics it falls back to `history/history_during_period`, read in 3-hour parts.
 - **Live solar power**: Kiosk Satellite's entity subscription for the PV sensor.
 
