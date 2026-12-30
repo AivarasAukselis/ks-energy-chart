@@ -26,13 +26,16 @@ final class HaMessages {
     static final int BUY = 0, SELL = 1, FORECAST = 2;
 
     /**
-     * Reduces the price and forecast lists to rows of [series, start s, end s or 0, value, predicted 0 or 1] inside
-     * Home Assistant, so the result stays small whatever the attributes hold. Reads Solar &amp; Battery Payback and
+     * Reduces the price and forecast lists to {"t": base s, "rows": [[series, start s after base, length s or 0, value,
+     * 1 if predicted]]} inside Home Assistant. Only slots the chart can show are sent, from 3 hours before today to the
+     * end of tomorrow: price predictions can run for days, and Kiosk Satellite refuses an update that is too large.
+     * today_at also makes Home Assistant move that window at midnight. Reads Solar &amp; Battery Payback and
      * other Predbat style lists (raw_today, raw_tomorrow), Solcast (detailedForecast) and lists named prices or
      * forecast. A slot with {@code predicted: true} is a predicted price, not a published one.
      */
     static final String TEMPLATE = String.join("",
         "{%- set ns = namespace(rows=[]) -%}",
+        "{%- set base = as_timestamp(today_at('00:00')) | int - 10800 -%}",
         "{%- for group in groups -%}{%- set g = loop.index0 -%}",
         "{%- for id in group -%}",
         "{%- for key in ['raw_today', 'raw_tomorrow', 'detailedForecast', 'prices', 'forecast'] -%}",
@@ -48,12 +51,12 @@ final class HaMessages {
         "{%- if t.v is none and e[k] is defined and e[k] is not none -%}{%- set t.v = e[k] -%}{%- endif -%}{%- endfor -%}",
         "{%- set s = as_timestamp(t.s, none) if t.s is not none else none -%}",
         "{%- set v = (t.v | float(none)) if t.v is not none else none -%}",
-        "{%- if s is not none and v is not none -%}",
+        "{%- if s is not none and v is not none and s >= base - 3600 and s < base + 194400 -%}",
         "{%- set en = as_timestamp(t.e, none) if t.e is not none else none -%}",
-        "{%- set p = 1 if (e['predicted'] is defined and e['predicted'] is sameas true) else 0 -%}",
-        "{%- set ns.rows = ns.rows + [[g, s | int, (en | int) if en is not none else 0, v | round(5), p]] -%}",
+        "{%- set p = [1] if (e['predicted'] is defined and e['predicted'] is sameas true) else [] -%}",
+        "{%- set ns.rows = ns.rows + [[g, s | int - base, (en | int - s | int) if en is not none else 0, v | round(5)] + p] -%}",
         "{%- endif -%}{%- endfor -%}{%- endif -%}{%- endfor -%}{%- endfor -%}{%- endfor -%}",
-        "{{ ns.rows | tojson }}");
+        "{{ {'t': base, 'rows': ns.rows} | tojson }}");
 
     static Map<String, Object> renderTemplate(List<String> buy, List<String> sell, List<String> forecast) {
         Map<String, Object> variables = new HashMap<>();
@@ -93,9 +96,17 @@ final class HaMessages {
         return m;
     }
 
-    /** Price and forecast series from a template result, which Home Assistant sends as a list or as JSON text. */
+    /**
+     * Price and forecast series from a template result, which Home Assistant sends parsed or as JSON text. A plain list
+     * holds rows with absolute start and end times instead.
+     */
     static Series[] templateSeries(Object result) {
         Object rows = result instanceof String ? Json.parse(((String) result).trim()) : result;
+        double base = Double.NaN;
+        if (rows instanceof Map) {
+            base = num(((Map<?, ?>) rows).get("t"));
+            rows = Double.isFinite(base) ? ((Map<?, ?>) rows).get("rows") : null;
+        }
         List<List<double[]>> groups = new ArrayList<>();
         for (int g = 0; g < 3; g++) groups.add(new ArrayList<>());
         if (rows instanceof List) {
@@ -104,7 +115,11 @@ final class HaMessages {
                 List<?> r = (List<?>) row;
                 double g = num(r.get(0)), s = num(r.get(1)), e = num(r.get(2)), v = num(r.get(3));
                 if (!(g >= 0 && g < 3) || !Double.isFinite(s) || !Double.isFinite(v)) continue;
-                // Results from before the predicted column have four columns: published.
+                if (Double.isFinite(base)) {
+                    s += base;
+                    e = e > 0 ? s + e : 0;
+                }
+                // Four columns: published.
                 double predicted = r.size() > 4 && num(r.get(4)) == 1 ? 1 : 0;
                 groups.get((int) g).add(new double[] {s * 1000, Double.isFinite(e) ? e * 1000 : 0, v, predicted});
             }

@@ -241,6 +241,14 @@ public final class EnergyChartTest {
         eq(1, s[0].withoutPredicted().size(), "without predicted keeps the published slot");
         check(s[0].hasPredicted() && !s[1].hasPredicted(), "hasPredicted");
 
+        // The compact form: starts after a base time and lengths.
+        Series[] c = HaMessages.templateSeries(
+            "{\"t\": " + (t - 3600) + ", \"rows\": [[0, 0, 3600, 0.2], [0, 3600, 900, 0.3, 1], [2, 3600, 0, 1.5]]}");
+        eq((t - 3600) * 1000, c[0].start[0], "compact start");
+        eq((t + 900) * 1000, c[0].end[1], "compact end");
+        check(!c[0].predicted[0] && c[0].predicted[1], "compact predicted flag");
+        eq((t + 1800) * 1000, c[2].end[0], "compact row without a length gets the usual one");
+
         // 11:00 on a day whose prices are published, with tomorrow predicted.
         long now = at(2026, 12, 20, 11, 0);
         long tomorrow = at(2026, 12, 21, 0, 0);
